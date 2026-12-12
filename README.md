@@ -2,38 +2,51 @@
 
 [![ROS 2](https://img.shields.io/badge/ROS%202-Jazzy-blue.svg)](https://docs.ros.org/en/jazzy/)
 [![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic%20(8.11)-orange.svg)](https://gazebosim.org/)
-[![OpenCV](https://img.shields.io/badge/OpenCV-4.6.0-green.svg)](https://opencv.org/)
+[![OpenCV](https://img.shields.io/badge/OpenCV-4.6+-green.svg)](https://opencv.org/)
+[![Ultralytics YOLO11m](https://img.shields.io/badge/YOLO-YOLO11m-purple.svg)](https://docs.ultralytics.com/)
 [![MoveIt 2](https://img.shields.io/badge/MoveIt%202-2.12-lightgrey.svg)](https://moveit.picknik.ai/)
 
-An end-to-end vision-guided robotic manipulation pipeline built with **ROS 2 Jazzy** and **Gazebo Harmonic**. The system maps 2D image coordinates $(u, v)$ from a fixed overhead monocular camera directly to 3D Cartesian coordinates $(X, Y, Z)$ using a planar **Homography Transformation Matrix ($\mathbf{H}$)**, enabling a 6-DOF **RobotAnno EA66 / Elite EC66** industrial manipulator to autonomously approach target objects with sub-centimeter accuracy.
+An end-to-end **sim-to-real** vision-guided robotic manipulation pipeline built with **ROS 2 Jazzy**, **MoveIt 2**, **OpenCV**, and **YOLO11m**. The system maps 2D image coordinates $(u, v)$ from a fixed overhead monocular RGB camera directly to 3D robot `base_link` Cartesian coordinates $(X, Y, Z)$ using a planar **Homography Transformation Matrix ($\mathbf{H}$)**, validated both in **Gazebo Harmonic** and on a physical 6-DOF **RobotAnno EA66 / Elite EC66** industrial manipulator.
 
 ---
 
-## 📽️ Demo & Pipeline Architecture
+## 📽️ Demos & Pipeline Architecture
+
+### 1. Real Robot Demo (Physical Elite EC66 + Logitech C270 + YOLO11m)
+
+<p align="center">
+  <video src="docs/real_robot_demo.webm" width="100%" controls autoplay loop muted></video>
+</p>
+
+> 📹 **Real-Robot Video:** [`docs/real_robot_demo.webm`](docs/real_robot_demo.webm) — Multi-object live detection (`scissors`, `mouse`, `cell phone`/remote) via **YOLO11m**, planar homography projection, and collision-free **MoveIt 2** trajectory execution around physical table/wall constraints on the real EC66 arm.
+
+### 2. Gazebo Harmonic Simulation Demo (HSV Color Detection)
 
 <p align="center">
   <video src="docs/Test.webm" width="100%" controls autoplay loop muted></video>
 </p>
 
-> 📹 **Demo Video:** [`docs/Test.webm`](docs/Test.webm) — End-to-end execution showing Gazebo Harmonic simulation, camera detection, and MoveIt 2 trajectory execution.
+> 📹 **Simulation Video:** [`docs/Test.webm`](docs/Test.webm) — End-to-end execution showing Gazebo Harmonic simulation, camera detection, and MoveIt 2 trajectory execution.
 
 ```
-Overhead Camera Feed (/overhead_cam/image_raw)
+Overhead RGB Camera Feed (/overhead_cam/image_raw)
+  [Gazebo ros_gz_bridge  OR  Logitech C270 via camera_pub.py]
        │
        ▼
-HSV Color Masking & Contour Centroid Extraction (detect.py)
+Object Detection & Center Extraction
+  [HSV Mask + Moments (detect.py)  OR  YOLO11m (detect_yolo.py)]
        │  [u, v] (pixel space)
        ▼
-Planar Homography Perspective Transformation (H.npy)
+Planar Homography Perspective Transformation (H.npy / H_sim.npy)
        │  [X, Y] (robot base_link frame, meters)
        ▼
-6-DOF Target Pose Assembly (X, Y, Z_hover, Quat_downward)
+6-DOF Target Pose Assembly (X, Y, Z_hover, Downward Quaternion)
        │
        ▼
-MoveIt 2 Trajectory Planning & Execution (pick_and_place.py)
+MoveIt 2 Collision-Checked Planning (setup_scene.py table & wall guards)
        │
        ▼
-Gazebo Harmonic Robot Control (ros2_control JointTrajectoryController)
+Robot Execution [Gazebo JTC  OR  Real EC66 via elite_arm_driver]
 ```
 
 ---
@@ -46,12 +59,12 @@ $$\begin{bmatrix} sX \\ sY \\ s \end{bmatrix} = \mathbf{H} \begin{bmatrix} u \\ 
 
 $$X = \frac{sX}{s}, \quad Y = \frac{sY}{s}$$
 
-- **Degrees of Freedom:** Since $\mathbf{H}$ is defined up to scale, it has 8 independent parameters.
+- **Degrees of Freedom:** Since $\mathbf{H}$ is defined up to scale, it has **8 independent parameters**.
 - **Solving $\mathbf{H}$:** Each point correspondence $(u_i, v_i) \leftrightarrow (X_i, Y_i)$ yields 2 independent linear constraints. A minimum of **4 non-collinear point pairs** is required to solve using Direct Linear Transformation (DLT) via `cv2.findHomography()`.
 
 ### Calibration Accuracy & Reprojection Error
 
-Calibrated using 4 spatial markers across the workspace:
+#### Simulation (`H_sim.npy`, 4 colored cube markers)
 
 | Marker | Ground Truth $(X, Y)$ [m] | Pixel $(u, v)$ | Predicted $(X, Y)$ [m] | Error |
 |:---:|:---:|:---:|:---:|:---:|
@@ -60,7 +73,10 @@ Calibrated using 4 spatial markers across the workspace:
 | **Blue Cube** | $(0.180, 0.220)$ | $(152, 409)$ | $(0.1747, 0.2213)$ | **$0.66\text{ cm}$** |
 | **Yellow Cube**| $(0.450, 0.250)$ | $(129, 202)$ | $(0.4500, 0.2513)$ | **$0.13\text{ cm}$** |
 
-> **Validation Metric:** Average positioning accuracy is within **$< 0.5\text{ cm}$** across the entire reachable workspace.
+#### Physical Setup (`H.npy`, Logitech C270 @ 92 cm overhead, ~52×80 cm workspace)
+- Calibration corners probed directly in `base_link` frame via `tf2_echo base_link link6`:
+  `(-0.359, 0.102)`, `(-0.749, -0.252)`, `(-0.187, -0.827)`, `(0.178, -0.463)`.
+- **Validation Error (un-undistorted webcam):** $\Delta x = 1.0\text{ cm}$, $\Delta y = 1.7\text{ cm}$.
 
 ---
 
@@ -68,19 +84,28 @@ Calibrated using 4 spatial markers across the workspace:
 
 ```
 homography_ws/
+├── docs/
+│   ├── real_robot_demo.webm        # Physical EC66 + YOLO11m execution video
+│   └── Test.webm                   # Gazebo Harmonic simulation demo video
 ├── src/
-│   ├── arm_vision/           # Vision-to-Motion Pipeline (ament_python)
-│   │   ├── arm_vision/
-│   │   │   ├── calibrate.py        # Interactive mouse-callback homography calibration
-│   │   │   ├── validate.py         # Real-time reprojection error benchmarking
-│   │   │   ├── detect.py           # Multi-color HSV blob & centroid detector
-│   │   │   ├── test_moveit.py      # Basic joint trajectory control validation
-│   │   │   └── pick_and_place.py   # Autonomous end-to-end orchestration
-│   ├── elite_description/    # EC66/EA66 URDF/Xacro macros, meshes & kinematics
-│   ├── elite_gz/             # Gazebo Harmonic world (table, camera, cubes, bridge)
-│   ├── elite_moveit/         # MoveIt 2 SRDF, OMPL planners, and move_group configs
-│   └── elite_msgs/           # Custom message/service definitions
-└── H.npy                     # Computed 3x3 Homography calibration matrix
+│   ├── arm_vision/                 # Vision-to-Motion Pipeline (ament_python)
+│   │   └── arm_vision/
+│   │       ├── camera_pub.py           # Auto-detects Logitech C270 -> /overhead_cam/image_raw
+│   │       ├── calibrate.py            # Interactive 4-point homography calibration (--sim / real)
+│   │       ├── validate.py             # Real-time reprojection error checker
+│   │       ├── detect.py               # Multi-color HSV blob & centroid detector (sim)
+│   │       ├── detect_yolo.py          # Real-time YOLO11m object detector (real lab objects)
+│   │       ├── setup_scene.py          # Publishes table & angled wall collisions to MoveIt 2
+│   │       ├── test_moveit.py          # Basic joint trajectory validation
+│   │       ├── pick_and_place.py       # Simulation HSV + MoveIt pipeline
+│   │       └── pick_and_place_yolo.py  # Real-robot YOLO11m + Homography + MoveIt pipeline
+│   ├── elite_arm_driver/           # Hardware driver with real-time TT pacing & safety guards
+│   ├── elite_description/          # EC66/EA66 URDF/Xacro macros, meshes & kinematics
+│   ├── elite_gz/                   # Gazebo Harmonic world (table, camera, cubes, bridge)
+│   ├── elite_moveit/               # MoveIt 2 SRDF, OMPL planners & hardware joint limits
+│   └── elite_msgs/                 # Custom message/service definitions
+├── H.npy                           # Calibrated 3x3 Homography matrix (real table)
+└── H_sim.npy                       # Calibrated 3x3 Homography matrix (Gazebo sim)
 ```
 
 ---
@@ -90,92 +115,82 @@ homography_ws/
 ### Environment
 - **OS:** Ubuntu 24.04 LTS (Noble)
 - **ROS 2:** Jazzy Jalisco
-- **Simulator:** Gazebo Harmonic (gz sim 8.11+)
-- **Python:** 3.12 with OpenCV 4.6+
+- **Simulator:** Gazebo Harmonic (`gz sim 8.11+`)
+- **Python:** 3.12 (`numpy 1.26.4` for `cv_bridge`, OpenCV `4.6+`, Ultralytics `YOLO11m` in isolated `.yolo_venv`, `elirobots 0.0.7`)
 
-### Install Dependencies
+### Install Dependencies & Build
 ```bash
-# Sourcing ROS 2
 source /opt/ros/jazzy/setup.bash
-
-# Controller CLI & MoveIt Python API
 sudo apt install -y ros-jazzy-ros2controlcli ros-jazzy-pymoveit2
+pip3 install elirobots transforms3d
 
-# Install ROS dependencies
 cd ~/homography_ws
 rosdep install --from-paths src --ignore-src -r -y
-```
-
-### Build
-```bash
-cd ~/homography_ws
 colcon build --symlink-install --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 source install/setup.bash
 ```
 
----
-
-## 🚀 Running the Project
-
-Run each command in a separate terminal:
-
-### 1. Launch Gazebo Harmonic Simulation
-Spawns the EC66 arm mounted on the workstation, colored targets, overhead camera sensor, and ROS-GZ topic bridge:
-```bash
-source /opt/ros/jazzy/setup.bash
-source ~/homography_ws/install/setup.bash
-ros2 launch elite_gz simulate_elite.launch.py
-```
-
-### 2. Launch MoveIt 2 Planning Pipeline
-Spawns MoveIt 2 `move_group` node and RViz visualization:
-```bash
-source /opt/ros/jazzy/setup.bash
-source ~/homography_ws/install/setup.bash
-ros2 launch elite_moveit move_group_sim.launch.py use_sim_time:=True
-```
-
-### 3. Run Autonomous Vision-Guided Pick-and-Place
-```bash
-source /opt/ros/jazzy/setup.bash
-source ~/homography_ws/install/setup.bash
-cd ~/homography_ws
-python3 src/arm_vision/arm_vision/pick_and_place.py
-```
+*(For YOLO nodes without upgrading system NumPy past `1.26.4`, create `.yolo_venv` with `--system-site-packages` and install `"numpy<2" "opencv-python<4.10" ultralytics`.)*
 
 ---
 
-## 🛠️ Step-by-Step Calibration & Testing Workflow
+## 🚀 Running on the Real Robot (EC66 / EA66)
 
-1. **Verify Camera Stream:**
+Run each step in a sourced terminal (`source /opt/ros/jazzy/setup.bash && source ~/homography_ws/install/setup.bash`), with the teach pendant in **Remote** mode and E-stop ready:
+
+1. **Connect Ethernet & Bring Up Robot Driver:**
    ```bash
-   ros2 run rqt_image_view rqt_image_view
-   # Select /overhead_cam/image_raw
+   nmcli connection up elite-ec66
+   ros2 launch elite_arm_driver bringup.launch.py ip_address:=192.168.1.200
    ```
-2. **Compute Homography ($\mathbf{H}$):**
+2. **Launch MoveIt 2 + RViz:**
+   ```bash
+   ros2 launch elite_moveit move_group.launch.py
+   ```
+3. **Apply Table & Wall Collision Guard:**
+   ```bash
+   cd ~/homography_ws
+   python3 src/arm_vision/arm_vision/setup_scene.py
+   ```
+4. **Start Overhead USB Camera Stream (`/overhead_cam/image_raw`):**
+   ```bash
+   python3 src/arm_vision/arm_vision/camera_pub.py
+   ```
+5. **(First Time / New Camera Pose) Calibrate & Validate `H.npy`:**
    ```bash
    python3 src/arm_vision/arm_vision/calibrate.py
-   # Click red, green, blue, yellow cube centers in order, then press 'c'
-   ```
-3. **Validate Metric Accuracy:**
-   ```bash
    python3 src/arm_vision/arm_vision/validate.py
-   # Click any spot on the table to verify predicted (X, Y) coordinates
    ```
-4. **Test Real-time Detection:**
+6. **Run Autonomous YOLO11m + Homography Targeting:**
    ```bash
-   python3 src/arm_vision/arm_vision/detect.py
+   # Preview detections / dry-run first:
+   ~/homography_ws/.yolo_venv/bin/python3 src/arm_vision/arm_vision/pick_and_place_yolo.py --dry-run
+
+   # Execute safe velocity-scaled hover over each detected object and park:
+   ~/homography_ws/.yolo_venv/bin/python3 src/arm_vision/arm_vision/pick_and_place_yolo.py --z 0.10 --weights yolo11m.pt
    ```
 
 ---
 
-## 🔮 Future Roadmap (Real-World Deployment)
-- [ ] Implement camera intrinsic calibration (`cv2.calibrateCamera`) to correct lens distortion.
-- [ ] Implement adaptive HSV color thresholding for ambient lighting invariance.
-- [ ] Connect physical gripper actuation using the `elite_arm_driver` package on the physical RobotAnno EA66.
+## 🧪 Running in Gazebo Harmonic Simulation
+
+1. **Gazebo Simulation:** `ros2 launch elite_gz simulate_elite.launch.py`
+2. **MoveIt 2 (Sim Time):** `ros2 launch elite_moveit move_group_sim.launch.py use_sim_time:=True`
+3. **HSV Calibration / Pipeline:**
+   ```bash
+   cd ~/homography_ws
+   python3 src/arm_vision/arm_vision/calibrate.py --sim
+   python3 src/arm_vision/arm_vision/pick_and_place.py
+   ```
+
+---
+
+## 🔮 Future Work
+- [ ] Camera intrinsic lens distortion calibration (`cv2.calibrateCamera`) to reduce webcam corner error below 0.5 cm.
+- [ ] Physical gripper integration via `elite_arm_driver` digital/tool I/O for full grasp-and-place.
 
 ---
 
 ## 📜 Acknowledgements & Attribution
-- Elite EC66 robot description and base simulation assets adapted from [Neobotix / Elite Robots](https://github.com/neobotix/elite-robots2).
-- Theoretical framework inspired by NPTEL Computer Vision / Projective Geometry coursework.
+- Elite EC66 robot description, driver, and simulation assets adapted from [Neobotix / Elite Robots](https://github.com/neobotix/elite-robots2).
+- Theoretical formulation grounded in Prof. Jayanta Mukhopadhyay's NPTEL Computer Vision course (IIT Kharagpur).

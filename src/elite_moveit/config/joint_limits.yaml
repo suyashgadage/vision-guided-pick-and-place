@@ -3,26 +3,43 @@
 # For beginners, we downscale velocity and acceleration limits.
 # You can always specify higher scaling factors (<= 1.0) in your motion requests.  # Increase the values below to 1.0 to always move at maximum speed.
 default_velocity_scaling_factor: 0.1
-default_acceleration_scaling_factor: 0.1
+# 0.025 x ~20.9 rad/s^2 ~= 0.5 rad/s^2, the same effective default as before the limits
+# below were raised from a flat 5.0 rad/s^2 to the controller's real values.
+default_acceleration_scaling_factor: 0.025
 
 # Specific joint properties can be changed with the keys [max_position, min_position, max_velocity, max_acceleration]
 # Joint limits can be turned off with [has_velocity_limits, has_acceleration_limits]
+# Values below mirror the real EC66 controller (pendant Parameter -> Kinematics, read 2026-10-01):
+# max joint speed J1-3 178 deg/s, J4-6 222 deg/s; joint acceleration J1 1100, J2-6 1200 deg/s^2.
+# MoveIt must never plan beyond what the controller allows; scale down per request instead.
 joint_limits:
   joint1:
+    has_velocity_limits: true
+    max_velocity: 3.1067  # 178 deg/s
     has_acceleration_limits: true
-    max_acceleration: 5.0
+    max_acceleration: 19.1986  # 1100 deg/s^2
   joint2:
+    has_velocity_limits: true
+    max_velocity: 3.1067  # 178 deg/s
     has_acceleration_limits: true
-    max_acceleration: 5.0
+    max_acceleration: 20.9440  # 1200 deg/s^2
   joint3:
+    has_velocity_limits: true
+    max_velocity: 3.1067  # 178 deg/s
     has_acceleration_limits: true
-    max_acceleration: 5.0
+    max_acceleration: 20.9440  # 1200 deg/s^2
   joint4:
+    has_velocity_limits: true
+    max_velocity: 3.8746  # 222 deg/s
     has_acceleration_limits: true
-    max_acceleration: 5.0
+    max_acceleration: 20.9440  # 1200 deg/s^2
   joint5:
+    has_velocity_limits: true
+    max_velocity: 3.8746  # 222 deg/s
     has_acceleration_limits: true
-    max_acceleration: 5.0
+    max_acceleration: 20.9440  # 1200 deg/s^2
   joint6:
+    has_velocity_limits: true
+    max_velocity: 3.8746  # 222 deg/s
     has_acceleration_limits: true
-    max_acceleration: 5.0
+    max_acceleration: 20.9440  # 1200 deg/s^2

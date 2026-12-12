@@ -3,9 +3,12 @@ moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControll
 
 trajectory_execution:
   allowed_execution_duration_scaling: 1.2
-  allowed_goal_duration_margin: 0.5
+  # Real EC66 driver reports completion ~0.3 s start latency + ~0.5 s settle after the planned
+  # duration (1.27 s plan -> 2.15 s, measured 2026-10-01), so the default 0.5 s margin is too tight.
+  allowed_goal_duration_margin: 2.0
   allowed_start_tolerance: 0.01
-  execution_duration_monitoring: false # May lead to unexpectedly aborted goals with scaled JTC
+  # Enabled so MoveIt aborts instead of waiting forever if the driver dies mid-execution
+  execution_duration_monitoring: true
 
 moveit_simple_controller_manager:
   controller_names:
