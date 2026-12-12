@@ -12,13 +12,19 @@ An end-to-end **sim-to-real** vision-guided robotic manipulation pipeline built 
 
 ## 📽️ Demos & Pipeline Architecture
 
-### 1. Real Robot Demo (Physical Elite EC66 + Logitech C270 + YOLO11m)
+### 1. Real Robot Demo (Physical RobotAnno EA66 / Elite EC66 + Logitech C270 + YOLO11m)
 
 <p align="center">
-  <video src="docs/real_robot_demo.webm" width="100%" controls autoplay loop muted></video>
+  <video src="docs/real_robot_hardware.mp4" width="100%" controls autoplay loop muted></video>
 </p>
 
-> 📹 **Real-Robot Video:** [`docs/real_robot_demo.webm`](docs/real_robot_demo.webm) — Multi-object live detection (`scissors`, `mouse`, `cell phone`/remote) via **YOLO11m**, planar homography projection, and collision-free **MoveIt 2** trajectory execution around physical table/wall constraints on the real EC66 arm.
+> 📹 **Physical Hardware View:** [`docs/real_robot_hardware.mp4`](docs/real_robot_hardware.mp4) — Real RobotAnno EA66 manipulator operating over the tabletop under the mounted Logitech C270 overhead camera rig.
+
+<p align="center">
+  <video src="docs/real_robot_screen.mp4" width="100%" controls autoplay loop muted></video>
+</p>
+
+> 📹 **Detection, RViz & Execution View:** [`docs/real_robot_screen.mp4`](docs/real_robot_screen.mp4) — Multi-object live detection (`scissors`, `mouse`, `cell phone`/remote) via **YOLO11m**, planar homography projection, and collision-free **MoveIt 2** trajectory execution around physical table/wall constraints.
 
 ### 2. Gazebo Harmonic Simulation Demo (HSV Color Detection)
 
@@ -85,7 +91,8 @@ $$X = \frac{sX}{s}, \quad Y = \frac{sY}{s}$$
 ```
 homography_ws/
 ├── docs/
-│   ├── real_robot_demo.webm        # Physical EC66 + YOLO11m execution video
+│   ├── real_robot_hardware.mp4     # Physical RobotAnno EA66 lab execution video
+│   ├── real_robot_screen.mp4       # Live YOLO11m + RViz + terminal execution video
 │   └── Test.webm                   # Gazebo Harmonic simulation demo video
 ├── src/
 │   ├── arm_vision/                 # Vision-to-Motion Pipeline (ament_python)
@@ -141,7 +148,7 @@ Run each step in a sourced terminal (`source /opt/ros/jazzy/setup.bash && source
 1. **Connect Ethernet & Bring Up Robot Driver:**
    ```bash
    nmcli connection up elite-ec66
-   ros2 launch elite_arm_driver bringup.launch.py ip_address:=192.168.1.200
+   ros2 launch elite_arm_driver bringup.launch.py ip_address:=192.168.1.xxx
    ```
 2. **Launch MoveIt 2 + RViz:**
    ```bash
